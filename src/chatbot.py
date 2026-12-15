@@ -12,17 +12,20 @@ MAX_INPUT_CHARS = 4000
 
 
 class ChatError(Exception):
-    """Raised when a message can't be processed."""
+    """Raised when a message cannot be processed."""
 
 
 def _to_text(content):
+    """Convert Gradio message content into plain text."""
+
     if isinstance(content, str):
         return content
 
     if isinstance(content, list):
         return "".join(
-            p.get("text", "") if isinstance(p, dict) else str(p)
-            for p in content
+            part.get("text", "") if isinstance(part, dict)
+            else str(part)
+            for part in content
         )
 
     return str(content or "")
@@ -31,6 +34,7 @@ def _to_text(content):
 class ChatBot:
 
     def __init__(self, client=None):
+
         if client is None:
             if not API_KEY:
                 raise ValueError(
@@ -43,19 +47,29 @@ class ChatBot:
         self.history = []
 
     def load_history(self, messages):
+        """Load previous Gradio conversation messages."""
+
         self.history = []
 
         for item in messages:
+
             if isinstance(item, dict):
                 pairs = [(item["role"], item["content"])]
+
             else:
-                pairs = [("user", item[0]), ("assistant", item[1])]
+                pairs = [
+                    ("user", item[0]),
+                    ("assistant", item[1])
+                ]
 
             for role, content in pairs:
+
                 text = _to_text(content)
 
                 if text:
-                    gemini_role = "user" if role == "user" else "model"
+                    gemini_role = (
+                        "user" if role == "user" else "model"
+                    )
 
                     self.history.append(
                         types.Content(
@@ -65,13 +79,23 @@ class ChatBot:
                     )
 
     def reset(self):
+        """Clear conversation history."""
+
         self.history = []
 
     def _generate(self):
+        """Generate a response with model fallback and retries."""
+
         last_error = None
 
-        for model in (MODEL_NAME, FALLBACK_MODEL):
+        models = list(dict.fromkeys(
+            [MODEL_NAME, FALLBACK_MODEL]
+        ))
+
+        for model in models:
+
             for attempt in range(2):
+
                 try:
                     response = self.client.models.generate_content(
                         model=model,
@@ -81,16 +105,19 @@ class ChatBot:
                     return response.text
 
                 except errors.APIError as e:
+
                     last_error = e
 
                     if e.code not in (429, 500, 503):
                         raise
 
-                    time.sleep(2**attempt)
+                    time.sleep(2 ** attempt)
 
         raise last_error
 
     def send(self, user_input):
+        """Handle a normal conversation without document retrieval."""
+
         user_input = user_input.strip()
 
         if not user_input:
@@ -112,6 +139,7 @@ class ChatBot:
             reply = self._generate()
 
         except errors.APIError as e:
+
             self.history.pop()
 
             if e.code == 429:
@@ -124,6 +152,7 @@ class ChatBot:
             )
 
         except Exception as e:
+
             self.history.pop()
 
             raise ChatError(
@@ -134,7 +163,7 @@ class ChatBot:
             self.history.pop()
 
             raise ChatError(
-                "Gemini returned no text (it may have been blocked). Try rephrasing."
+                "Gemini returned no text. Try rephrasing your question."
             )
 
         self.history.append(
@@ -151,7 +180,8 @@ class ChatBot:
         user_input,
         chunks,
         embedding_generator,
-        top_k=3
+        top_k=3,
+        mode="General"
     ):
         """
         Generate an answer using retrieved document context.
@@ -173,16 +203,19 @@ class ChatBot:
             )
 
         try:
+
             result = generate_rag_response(
                 question=user_input,
                 chunks=chunks,
                 embedding_generator=embedding_generator,
                 gemini_client=self.client,
                 model=MODEL_NAME,
-                top_k=top_k
+                top_k=top_k,
+                mode=mode
             )
 
         except errors.APIError as e:
+
             if e.code == 429:
                 raise ChatError(
                     "Rate limit reached. Please wait and try again."
@@ -193,8 +226,10 @@ class ChatBot:
             )
 
         except Exception as e:
+
             raise ChatError(
-                f"Knowledge processing problem ({type(e).__name__})."
+                f"Knowledge processing problem ({type(e).__name__}): "
+                f"{str(e)[:200]}"
             )
 
         answer = result.get("answer")

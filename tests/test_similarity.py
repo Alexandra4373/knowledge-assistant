@@ -1,6 +1,4 @@
-
 from src.similarity import cosine_similarity
-
 
 # Test 1: Identical direction
 score = cosine_similarity([1, 2, 3], [2, 4, 6])
