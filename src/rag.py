@@ -1,6 +1,18 @@
-
 from src.retrieval import retrieve_relevant_chunks
 
+def chunk_metadata(chunk):
+    """
+    Extract document metadata from a document chunk.
+    """
+
+    metadata = chunk.get("metadata", {})
+
+    return {
+        "document_name": metadata.get(
+            "document_name", "Unknown document"
+        ),
+        "page": metadata.get("page")
+    }
 
 def build_rag_prompt(question, retrieved_chunks, mode="General"):
     """
@@ -15,9 +27,7 @@ def build_rag_prompt(question, retrieved_chunks, mode="General"):
     for index, chunk in enumerate(retrieved_chunks, start=1):
         metadata = chunk.get("metadata", {})
 
-        document_name = metadata.get(
-            "document_name", "Unknown document"
-        )
+        document_name = metadata.get("document_name", "Unknown document")
 
         page = metadata.get("page", "Unknown")
 
@@ -69,13 +79,7 @@ Provide a clear, accurate, and well-structured answer.
 
 
 def generate_rag_response(
-    question,
-    chunks,
-    embedding_generator,
-    gemini_client,
-    model,
-    top_k=3,
-    mode="General"
+    question, chunks, embedding_generator, gemini_client, model, top_k=3, mode="General"
 ):
     """
     Retrieve relevant document chunks and generate
@@ -86,25 +90,17 @@ def generate_rag_response(
         question=question,
         chunks=chunks,
         embedding_generator=embedding_generator,
-        top_k=top_k
+        top_k=top_k,
     )
 
     if not retrieved_chunks:
-        return {
-            "answer": "No relevant document information was found.",
-            "sources": []
-        }
+        return {"answer": "No relevant document information was found.", "sources": []}
 
     prompt = build_rag_prompt(
-        question=question,
-        retrieved_chunks=retrieved_chunks,
-        mode=mode
+        question=question, retrieved_chunks=retrieved_chunks, mode=mode
     )
 
-    response = gemini_client.models.generate_content(
-        model=model,
-        contents=prompt
-    )
+    response = gemini_client.models.generate_content(model=model, contents=prompt)
 
     answer = response.text
 
@@ -117,16 +113,11 @@ def generate_rag_response(
         metadata = chunk.get("metadata", {})
 
         source = {
-            "document_name": metadata.get(
-                "document_name", "Unknown document"
-            ),
-            "page": metadata.get("page", "Unknown")
+            "document_name": metadata.get("document_name", "Unknown document"),
+            "page": metadata.get("page", "Unknown"),
         }
 
         if source not in sources:
             sources.append(source)
 
-    return {
-        "answer": answer,
-        "sources": sources
-    }
+    return {"answer": answer, "sources": sources}

@@ -238,3 +238,35 @@ class ChatBot:
             raise ChatError("Gemini returned an empty response.")
 
         return result
+
+    def summarize_research(self, chunks):
+        """Summarize uploaded research material and return its sources."""
+        if not chunks:
+            raise ChatError(
+                "Please upload a research document before requesting a summary."
+            )
+
+        try:
+            result = generate_research_summary(
+                chunks=chunks,
+                gemini_client=self.client,
+                model=MODEL_NAME,
+            )
+        except errors.APIError as e:
+            if e.code == 429:
+                raise ChatError(
+                    "Rate limit reached. Please wait and try again."
+                )
+
+            raise ChatError(
+                f"Gemini API error ({e.code}). Please try again."
+            )
+        except Exception as e:
+            raise ChatError(
+                f"Research summary problem ({type(e).__name__})."
+            )
+
+        if not result.get("answer"):
+            raise ChatError("Gemini returned an empty research summary.")
+
+        return result
