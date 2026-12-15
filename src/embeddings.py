@@ -1,5 +1,7 @@
+import time
+
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 from src.config import API_KEY
 
@@ -15,23 +17,25 @@ class EmbeddingGenerator:
     def embed_text(self, text, task_type="RETRIEVAL_DOCUMENT"):
         if not text or not text.strip():
             raise ValueError("Text cannot be empty.")
-
-        response = self.client.models.embed_content(
-            model=self.model,
-            contents=text,
-            config=types.EmbedContentConfig(task_type=task_type),
-        )
-
-        return response.embeddings[0].values
+        return self._embed_batch([text], task_type)[0]
 
     def embed_texts(self, texts, task_type="RETRIEVAL_DOCUMENT", batch_size=50):
         vectors = []
         for start in range(0, len(texts), batch_size):
             batch = texts[start : start + batch_size]
-            response = self.client.models.embed_content(
-                model=self.model,
-                contents=batch,
-                config=types.EmbedContentConfig(task_type=task_type),
-            )
-            vectors.extend(item.values for item in response.embeddings)
+            vectors.extend(self._embed_batch(batch, task_type))
         return vectors
+
+    def _embed_batch(self, batch, task_type):
+        for attempt in range(4):
+            try:
+                response = self.client.models.embed_content(
+                    model=self.model,
+                    contents=batch,
+                    config=types.EmbedContentConfig(task_type=task_type),
+                )
+                return [item.values for item in response.embeddings]
+            except errors.APIError as e:
+                if e.code not in (429, 503) or attempt == 3:
+                    raise
+                time.sleep(15 * (attempt + 1))

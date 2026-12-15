@@ -38,8 +38,7 @@ def process_file(file, knowledge_base):
     except DocumentError as e:
         return knowledge_base, str(e)
     except Exception as e:
-        return knowledge_base, f"Could not process {name} ({type(e).__name__}). Try again."
-
+        return knowledge_base, f"Could not process {name} ({type(e).__name__}: {str(e)[:200]})."
     knowledge_base = knowledge_base + new_chunks
     return knowledge_base, describe(knowledge_base)
 
