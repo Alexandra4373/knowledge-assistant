@@ -1,13 +1,16 @@
 import time
+
 from google import genai
 from google.genai import errors, types
-from src.config import API_KEY, MODEL_NAME, FALLBACK_MODEL
+
+from src.config import API_KEY, FALLBACK_MODEL, MODEL_NAME
 
 MAX_INPUT_CHARS = 4000
 
 
 class ChatError(Exception):
     """Raised when a message can't be processed. Its text is safe to show to the user."""
+
 
 def _to_text(content):
     if isinstance(content, str):
@@ -17,6 +20,7 @@ def _to_text(content):
             p.get("text", "") if isinstance(p, dict) else str(p) for p in content
         )
     return str(content or "")
+
 
 class ChatBot:
     def __init__(self):
@@ -39,7 +43,7 @@ class ChatBot:
                     self.history.append(
                         types.Content(role=gemini_role, parts=[types.Part(text=text)])
                     )
-                    
+
     def reset(self):
         self.history = []
 
@@ -56,7 +60,7 @@ class ChatBot:
                     last_error = e
                     if e.code not in (429, 500, 503):
                         raise
-                    time.sleep(2 ** attempt)
+                    time.sleep(2**attempt)
         raise last_error
 
     def send(self, user_input):
@@ -64,9 +68,13 @@ class ChatBot:
         if not user_input:
             raise ChatError("Please type a message.")
         if len(user_input) > MAX_INPUT_CHARS:
-            raise ChatError(f"Message too long (limit is {MAX_INPUT_CHARS} characters).")
+            raise ChatError(
+                f"Message too long (limit is {MAX_INPUT_CHARS} characters)."
+            )
 
-        self.history.append(types.Content(role="user", parts=[types.Part(text=user_input)]))
+        self.history.append(
+            types.Content(role="user", parts=[types.Part(text=user_input)])
+        )
         try:
             reply = self._generate()
         except errors.APIError as e:
@@ -76,11 +84,15 @@ class ChatBot:
             raise ChatError(f"Gemini API error ({e.code}). Please try again.")
         except Exception:
             self.history.pop()
-            raise ChatError(f"Connection problem ({type(e).__name__}). Please try again.")
+            raise ChatError(
+                f"Connection problem ({type(e).__name__}). Please try again."
+            )
 
         if not reply:
             self.history.pop()
-            raise ChatError("Gemini returned no text (it may have been blocked). Try rephrasing.")
+            raise ChatError(
+                "Gemini returned no text (it may have been blocked). Try rephrasing."
+            )
 
         self.history.append(types.Content(role="model", parts=[types.Part(text=reply)]))
         return reply
