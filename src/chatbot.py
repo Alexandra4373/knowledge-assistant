@@ -9,6 +9,14 @@ MAX_INPUT_CHARS = 4000
 class ChatError(Exception):
     """Raised when a message can't be processed. Its text is safe to show to the user."""
 
+def _to_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            p.get("text", "") if isinstance(p, dict) else str(p) for p in content
+        )
+    return str(content or "")
 
 class ChatBot:
     def __init__(self):
@@ -17,24 +25,39 @@ class ChatBot:
         self.client = genai.Client(api_key=API_KEY)
         self.history = []
 
+    def load_history(self, messages):
+        self.history = []
+        for item in messages:
+            if isinstance(item, dict):
+                pairs = [(item["role"], item["content"])]
+            else:
+                pairs = [("user", item[0]), ("assistant", item[1])]
+            for role, content in pairs:
+                text = _to_text(content)
+                if text:
+                    gemini_role = "user" if role == "user" else "model"
+                    self.history.append(
+                        types.Content(role=gemini_role, parts=[types.Part(text=text)])
+                    )
+                    
     def reset(self):
         self.history = []
 
     def _generate(self):
-    last_error = None
-    for model in (MODEL_NAME, FALLBACK_MODEL):
-        for attempt in range(2):
-            try:
-                response = self.client.models.generate_content(
-                    model=model, contents=self.history
-                )
-                return response.text
-            except errors.APIError as e:
-                last_error = e
-                if e.code not in (429, 500, 503):
-                    raise
-                time.sleep(2 ** attempt)
-    raise last_error
+        last_error = None
+        for model in (MODEL_NAME, FALLBACK_MODEL):
+            for attempt in range(2):
+                try:
+                    response = self.client.models.generate_content(
+                        model=model, contents=self.history
+                    )
+                    return response.text
+                except errors.APIError as e:
+                    last_error = e
+                    if e.code not in (429, 500, 503):
+                        raise
+                    time.sleep(2 ** attempt)
+        raise last_error
 
     def send(self, user_input):
         user_input = user_input.strip()
