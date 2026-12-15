@@ -1,4 +1,5 @@
 from google import genai
+
 from src.config import API_KEY, MODEL_NAME
 
 client = genai.Client(api_key=API_KEY)
