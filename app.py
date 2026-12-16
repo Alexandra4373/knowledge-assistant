@@ -10,7 +10,7 @@ from src.embeddings import EmbeddingGenerator
 from src.knowledge_base import index_document
 from src.prompts import MODES
 from src.research import generate_research_summary
-
+from src.tasks import TASKS
 
 # Shared resources
 shared_client = ChatBot().client
@@ -158,10 +158,15 @@ def respond(message, history, knowledge_base, mode):
     except ChatError as e:
         raise gr.Error(str(e))
 
-
-# --------------------------------------------------
-# GRADIO INTERFACE
-# --------------------------------------------------
+def run_study_task(task, knowledge_base):
+    if not knowledge_base:
+        raise gr.Error("Please process a document first.")
+    bot = ChatBot(client=shared_client)
+    try:
+        result = bot.run_task(task, knowledge_base)
+    except ChatError as e:
+        raise gr.Error(str(e))
+    return result["answer"] + format_sources(result["sources"])
 
 with gr.Blocks(
     title="Personal Knowledge & Learning Assistant"
@@ -250,6 +255,17 @@ with gr.Blocks(
         fn=summarize_research,
         inputs=[knowledge_state],
         outputs=[research_output]
+    )
+
+    # TASK
+    gr.Markdown("## Study Tools")
+    task_input = gr.Dropdown(choices=list(TASKS), value="Summarise", label="Task")
+    task_button = gr.Button("Run task", variant="primary")
+    task_output = gr.Markdown()
+    task_button.click(
+        run_study_task,
+        inputs=[task_input, knowledge_state],
+        outputs=task_output,
     )
 
     # DOCUMENT CHATBOT

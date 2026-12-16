@@ -1,5 +1,6 @@
 from src.retrieval import retrieve_relevant_chunks
 
+
 def chunk_metadata(chunk):
     """
     Extract document metadata from a document chunk.

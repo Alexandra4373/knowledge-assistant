@@ -6,7 +6,7 @@ from google.genai import errors, types
 
 from src.config import API_KEY, FALLBACK_MODEL, MODEL_NAME
 from src.rag import generate_rag_response
-
+from src.tasks import build_task_prompt, sample_chunks
 
 MAX_INPUT_CHARS = 4000
 
@@ -270,3 +270,33 @@ class ChatBot:
             raise ChatError("Gemini returned an empty research summary.")
 
         return result
+
+    def run_task(self, task_name, chunks):
+        """Run a whole-document task (summary, notes, questions...)."""
+        if not chunks:
+            raise ChatError("Please process a document first.")
+
+        selected = sample_chunks(chunks)
+        prompt = build_task_prompt(task_name, selected)
+        self.history = [types.Content(role="user", parts=[types.Part(text=prompt)])]
+
+        try:
+            answer = self._generate()
+        except errors.APIError as e:
+            if e.code == 429:
+                raise ChatError("Rate limit reached. Please wait and try again.")
+            raise ChatError(f"Gemini API error ({e.code}). Please try again.")
+        except Exception as e:
+            raise ChatError(f"Task failed ({type(e).__name__}). Please try again.")
+
+        if not answer:
+            raise ChatError("Gemini returned an empty response.")
+
+        sources = [
+            {
+                "document_name": c["metadata"]["document_name"],
+                "page": c["metadata"]["page"],
+            }
+            for c in selected
+        ]
+        return {"answer": answer, "sources": sources}
