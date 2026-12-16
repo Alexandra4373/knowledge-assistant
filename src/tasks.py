@@ -3,6 +3,12 @@ TASKS = {
         "Write a clear summary: a one-paragraph overview, then the key points "
         "as bullets."
     ),
+        "Research summary": (
+        "Summarise this as a research paper using these headings: Research "
+        "objective, Methodology, Key findings, Limitations, Plain-language "
+        "takeaways. If the excerpts do not cover a heading, write 'Not found in "
+        "the provided excerpts.'"
+    ),
     "Study notes": (
         "Create organised study notes with headings, key terms with short "
         "definitions, and the most important facts."
