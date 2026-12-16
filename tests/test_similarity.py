@@ -1,25 +1,21 @@
+import pytest
+
 from src.similarity import cosine_similarity
 
-# Test 1: Identical direction
-score = cosine_similarity([1, 2, 3], [2, 4, 6])
-print("Test 1:", score)
 
-# Test 2: Perpendicular vectors
-score = cosine_similarity([1, 0], [0, 1])
-print("Test 2:", score)
+@pytest.mark.parametrize(
+    "a, b, expected",
+    [([1, 2, 3], [2, 4, 6], 1.0), ([1, 0], [0, 1], 0.0), ([1, 0], [-1, 0], -1.0)],
+)
+def test_known_values(a, b, expected):
+    assert cosine_similarity(a, b) == pytest.approx(expected)
 
-# Test 3: Opposite directions
-score = cosine_similarity([1, 0], [-1, 0])
-print("Test 3:", score)
 
-# Test 4: Different dimensions
-try:
-    cosine_similarity([1, 2], [1, 2, 3])
-except ValueError as error:
-    print("Test 4:", error)
+def test_different_dimensions_raise():
+    with pytest.raises(ValueError):
+        cosine_similarity([1, 2], [1, 2, 3])
 
-# Test 5: Zero vector
-try:
-    cosine_similarity([0, 0], [1, 2])
-except ValueError as error:
-    print("Test 5:", error)
+
+def test_zero_vector_raises():
+    with pytest.raises(ValueError):
+        cosine_similarity([0, 0], [1, 2])
