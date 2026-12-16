@@ -1,10 +1,17 @@
-from src.documents import chunk_pages, load_document
+from src.documents import DocumentError, chunk_pages, load_document
 
 
-def index_document(path, embedding_generator):
+def index_document(path, embedding_generator, max_chunks=None):
     """Load a file, chunk it, embed the chunks, and return RAG-ready chunks."""
     pages = load_document(path)
     raw_chunks = chunk_pages(pages)
+
+    if max_chunks is not None and len(raw_chunks) > max_chunks:
+        raise DocumentError(
+            f"This document is too large for the demo ({len(raw_chunks)} chunks, "
+            f"room for {max_chunks}). Try a shorter file."
+        )
+
     vectors = embedding_generator.embed_texts([c["text"] for c in raw_chunks])
 
     indexed = []

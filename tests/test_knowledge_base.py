@@ -26,3 +26,9 @@ def test_tiny_file_raises(tmp_path, embedder):
     path.write_text("hi")
     with pytest.raises(DocumentError):
         index_document(str(path), embedder)
+
+def test_too_many_chunks_raises(tmp_path, embedder):
+    path = tmp_path / "big.txt"
+    path.write_text("Python is great for data work. " * 200)
+    with pytest.raises(DocumentError):
+        index_document(str(path), embedder, max_chunks=2)

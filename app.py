@@ -14,6 +14,8 @@ generator = EmbeddingGenerator()
 
 NO_DOCS = "No document loaded."
 
+MAX_CHUNKS = 600
+
 
 # ---------- Documents ----------
 
@@ -43,13 +45,13 @@ def process_file(file, knowledge_base):
         return knowledge_base, f"{name} is already loaded."
 
     try:
-        new_chunks = index_document(path, generator)
+        new_chunks = index_document(path, generator,max_chunks=MAX_CHUNKS - len(knowledge_base))
     except DocumentError as e:
         return knowledge_base, str(e)
-    except Exception as e:
+    except Exception :
         return (
             knowledge_base,
-            f"Could not process {name} ({type(e).__name__}: {str(e)[:200]}).",
+            f"Could not process {name}. Please try again in a minute.",
         )
 
     knowledge_base = knowledge_base + new_chunks
@@ -114,6 +116,10 @@ with gr.Blocks(
     title="Personal Knowledge & Learning Assistant", theme=gr.themes.Soft()
 ) as demo:
     gr.Markdown("## Personal Knowledge & Learning Assistant")
+    gr.Markdown(
+        "Uploaded text is sent to Google's Gemini API to answer questions. "
+        "Please don't upload sensitive documents."
+    )
     knowledge_state = gr.State([])
 
     with gr.Accordion("📁 Documents", open=True):
@@ -164,4 +170,4 @@ with gr.Blocks(
 
 
 if __name__ == "__main__":
-    demo.launch()
+    demo.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
