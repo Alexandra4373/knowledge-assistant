@@ -34,7 +34,9 @@ class EmbeddingGenerator:
                 response = self.client.models.embed_content(
                     model=self.model,
                     contents=batch,
-                    config=types.EmbedContentConfig(task_type=task_type,output_dimensionality=EMBEDDING_DIMS),
+                    config=types.EmbedContentConfig(
+                        task_type=task_type, output_dimensionality=EMBEDDING_DIMS
+                    ),
                 )
                 return [item.values for item in response.embeddings]
             except errors.APIError as e:

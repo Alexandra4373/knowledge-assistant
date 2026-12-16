@@ -49,9 +49,7 @@ def build_task_prompt(task_name, chunks):
     parts = []
     for chunk in chunks:
         meta = chunk["metadata"]
-        parts.append(
-            f"[{meta['document_name']}, page {meta['page']}]\n{chunk['text']}"
-        )
+        parts.append(f"[{meta['document_name']}, page {meta['page']}]\n{chunk['text']}")
     context = "\n\n".join(parts)
 
     return f"""You are a Personal Knowledge and Learning Assistant.

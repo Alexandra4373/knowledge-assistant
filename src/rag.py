@@ -24,7 +24,7 @@ Source {index}: {document_name}
 Page: {page}
 
 Content:
-{chunk['text']}
+{chunk["text"]}
 """
         )
 
