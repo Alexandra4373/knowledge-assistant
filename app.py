@@ -217,7 +217,7 @@ with gr.Blocks(title="Knowledge Assistant", theme=THEME, css=CSS) as demo:
             gr.Markdown("**Library**")
             library = gr.Markdown(library_markdown([]))
             file_input = gr.File(
-                label="Add a PDF or TXT", file_types=[".pdf", ".txt"], height=100
+                label="Add a PDF or TXT", file_types=[".pdf", ".txt"], height=120
             )
             add_button = gr.Button("Add to library", variant="primary")
 
