@@ -8,7 +8,7 @@ from src.embeddings import EmbeddingGenerator
 from src.knowledge_base import index_document
 from src.prompts import MODES
 from src.tasks import TASKS
-from src.voice import VoiceError, speakable_text, transcribe_audio
+from src.voice import VoiceError, transcribe_audio
 
 shared_client = ChatBot().client
 generator = EmbeddingGenerator()
@@ -43,12 +43,95 @@ CSS = """
     align-self: flex-start;
 }
 #brand h3 { margin: 0 0 2px 0; }
+#upload-title { text-align: center; }
 #tagline, #privacy, #hint {
     color: var(--body-text-color-subdued);
     font-size: 0.85em;
 }
 footer { display: none !important; }
+
+/* Message bar: clean rounded rectangle with a thin-line microphone */
+#chat-bar,
+#chat-bar .full-container {
+    border-radius: 12px !important;
+}
+#chat-bar {
+    border: 1px solid var(--border-color-primary) !important;
+    box-shadow: none !important;
+}
+#chat-bar:focus-within {
+    border-color: var(--primary-500) !important;
+    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.25) !important;
+}
+#chat-bar .submit-button {
+    border-radius: 8px !important;
+    background: var(--primary-600) !important;
+    color: white !important;
+}
+#chat-bar .submit-button:hover {
+    background: var(--primary-500) !important;
+}
+#chat-bar .mic-button,
+#chat-bar button[aria-label*="icrophone" i],
+#chat-bar button[aria-label*="ecord" i] {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 8px !important;
+    width: 38px;
+    height: 38px;
+}
+#chat-bar .mic-button svg,
+#chat-bar button[aria-label*="icrophone" i] svg,
+#chat-bar button[aria-label*="ecord" i] svg {
+    display: none !important;
+}
+#chat-bar .mic-button::before,
+#chat-bar button[aria-label*="icrophone" i]::before,
+#chat-bar button[aria-label*="ecord" i]::before {
+    content: "";
+    display: block;
+    width: 22px;
+    height: 22px;
+    margin: auto;
+    background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d9a441' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><rect x='9' y='3' width='6' height='11' rx='3'/><path d='M5 11a7 7 0 0 0 14 0'/><path d='M12 18v3'/></svg>") center / contain no-repeat;
+}
+#chat-bar .mic-button:hover,
+#chat-bar button[aria-label*="icrophone" i]:hover,
+#chat-bar button[aria-label*="ecord" i]:hover {
+    background: rgba(217, 164, 65, 0.15) !important;
+}
 """
+
+SPEAK_JS = r"""
+(history) => {
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  const items = history || [];
+  let last = null;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const m = items[i];
+    if (Array.isArray(m)) {
+      if (typeof m[1] === "string") { last = m[1]; break; }
+    } else if (m && m.role === "assistant" && typeof m.content === "string") {
+      last = m.content;
+      break;
+    }
+  }
+  if (!last) return;
+  const text = last
+    .split("\n\n**Sources:**")[0]
+    .replace(/```[\s\S]*?```/g, " code omitted. ")
+    .replace(/\[(.*?)\]\(.*?\)/g, "$1")
+    .replace(/🎤[^\n]*\n*/g, "")
+    .replace(/[*_`#>]/g, "")
+    .trim();
+  (text.match(/[^.!?\n]+[.!?]*/g) || [text]).forEach((s) => {
+    if (s.trim()) synth.speak(new SpeechSynthesisUtterance(s.trim()));
+  });
+}
+"""
+STOP_JS = "() => { window.speechSynthesis.cancel(); }"
 
 
 # ---------- Library ----------
@@ -185,67 +268,71 @@ def build_tool_panel(task_names, button_label, knowledge_state):
     run.click(run_study_task, inputs=[task, knowledge_state], outputs=output)
 
 
-# ---------- Chat ----------
+# ---------- Chat (typed or spoken) ----------
+
+
+def message_parts(message):
+    """Split a chat-bar message into its typed text and attached files."""
+    if isinstance(message, dict):
+        return (message.get("text") or "").strip(), message.get("files") or []
+    return str(message or "").strip(), []
+
+
+def file_path(item):
+    if isinstance(item, str):
+        return item
+    if isinstance(item, dict):
+        return item.get("path")
+    return getattr(item, "path", None)
+
+
+def text_only_history(history):
+    """Keep only text messages, so audio attachments never reach the prompts."""
+    cleaned = []
+    for item in history or []:
+        if isinstance(item, dict):
+            pairs = [(item.get("role"), item.get("content"))]
+        else:
+            pairs = [("user", item[0]), ("assistant", item[1])]
+        for role, content in pairs:
+            if isinstance(content, str) and content.strip():
+                cleaned.append({"role": role, "content": content})
+    return cleaned
 
 
 def respond(message, history, knowledge_base, mode):
+    text, files = message_parts(message)
+
+    heard = ""
+    if files:
+        path = file_path(files[0])
+        if not path:
+            raise gr.Error("Could not read the recording. Please try again.")
+        try:
+            spoken = transcribe_audio(shared_client, path)
+        except VoiceError as e:
+            raise gr.Error(str(e))
+        heard = f"🎤 *Heard:* {spoken}\n\n"
+        text = f"{text} {spoken}".strip()
+
+    if not text:
+        raise gr.Error("Type or record a question first.")
+
+    history = text_only_history(history)
     bot = ChatBot(client=shared_client)
 
     try:
         if knowledge_base:
             result = bot.send_with_knowledge(
-                message, knowledge_base, generator, mode=mode, history=history
+                text, knowledge_base, generator, mode=mode, history=history
             )
-            return result["answer"] + format_sources(result["sources"])
+            return heard + result["answer"] + format_sources(result["sources"])
 
         bot.load_history(history)
-        return bot.send(message)
+        return heard + bot.send(text)
     except ChatError as e:
         raise gr.Error(str(e))
 
-
-def transcribe(audio_path):
-    if not audio_path:
-        return gr.Textbox()
-    try:
-        return transcribe_audio(shared_client, audio_path)
-    except VoiceError as e:
-        gr.Warning(str(e))
-        return gr.Textbox()
-
-
-def chat_turn(message, history, knowledge_base, mode, last_answer):
-    message = (message or "").strip()
-    history = history or []
-    if not message:
-        return history, "", last_answer
-
-    answer = respond(message, history, knowledge_base, mode)
-    history = history + [
-        {"role": "user", "content": message},
-        {"role": "assistant", "content": answer},
-    ]
-    return history, "", speakable_text(answer)
-
-
-def make_chatbot():
-    try:
-        return gr.Chatbot(type="messages", height=480)
-    except TypeError:  # newer Gradio versions use this format by default
-        return gr.Chatbot(height=480)
-
-
-SPEAK_JS = """
-(text) => {
-  if (!text) return;
-  const synth = window.speechSynthesis;
-  synth.cancel();
-  (text.match(/[^.!?\\n]+[.!?]*/g) || [text]).forEach((sentence) => {
-    if (sentence.trim()) synth.speak(new SpeechSynthesisUtterance(sentence.trim()));
-  });
-}
-"""
-STOP_JS = "() => { window.speechSynthesis.cancel(); }"
 
 # ---------- Interface ----------
 
@@ -260,8 +347,9 @@ with gr.Blocks(title="Knowledge Assistant", theme=THEME, css=CSS) as demo:
 
             gr.Markdown("**Library**")
             library = gr.Markdown(library_markdown([]))
+            gr.Markdown("**Add a PDF or TXT**", elem_id="upload-title")
             file_input = gr.File(
-                label="Add a PDF or TXT", file_types=[".pdf", ".txt"], height=120
+                show_label=False, file_types=[".pdf", ".txt"], height=130
             )
             add_button = gr.Button("Add to library", variant="primary")
 
@@ -271,8 +359,8 @@ with gr.Blocks(title="Knowledge Assistant", theme=THEME, css=CSS) as demo:
                 clear_button = gr.Button("Remove all", size="sm", variant="stop")
 
             gr.Markdown(
-                "Uploaded text is sent to Google's Gemini API. "
-                "Please don't upload sensitive documents.",
+                "Uploaded text and voice recordings are sent to Google's Gemini "
+                "API. Please don't share sensitive material.",
                 elem_id="privacy",
             )
 
@@ -281,18 +369,31 @@ with gr.Blocks(title="Knowledge Assistant", theme=THEME, css=CSS) as demo:
             with gr.Tabs():
                 with gr.Tab("💬 Chat"):
                     gr.Markdown(
-                        "Answers draw on your library when it has documents; "
-                        "otherwise this is a general chat.",
+                        "Type, or tap the 🎤 in the message bar, then Send. Answers "
+                        "draw on your library when it has documents.",
                         elem_id="hint",
                     )
                     mode_input = gr.Dropdown(
                         choices=list(MODES), value="General", label="Assistant mode"
                     )
-                    gr.ChatInterface(
+                    chat = gr.ChatInterface(
                         fn=respond,
+                        multimodal=True,
+                        textbox=gr.MultimodalTextbox(
+                            elem_id="chat-bar",
+                            sources=["microphone"],
+                            file_count="single",
+                            placeholder="Ask about your documents: type or use the mic",
+                            show_label=False,
+                        ),
                         additional_inputs=[knowledge_state, mode_input],
                         concurrency_limit=1,
                     )
+                    with gr.Row():
+                        speak = gr.Button("🔊 Read last answer", size="sm")
+                        stop = gr.Button("⏹ Stop", size="sm")
+                    speak.click(fn=None, inputs=[chat.chatbot], outputs=None, js=SPEAK_JS)
+                    stop.click(fn=None, inputs=None, outputs=None, js=STOP_JS)
 
                 with gr.Tab("🔬 Research"):
                     gr.Markdown(
@@ -324,5 +425,6 @@ with gr.Blocks(title="Knowledge Assistant", theme=THEME, css=CSS) as demo:
 
 if __name__ == "__main__":
     demo.launch()
-
+    
+    
 # server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860))
