@@ -13,7 +13,10 @@ class EmbeddingGenerator:
         if not API_KEY:
             raise ValueError("GEMINI_API_KEY is missing.")
 
-        self.client = genai.Client(api_key=API_KEY)
+        self.client = genai.Client(
+            api_key=API_KEY,
+            http_options=types.HttpOptions(timeout=60000),
+        )
         self.model = "gemini-embedding-001"
 
     def embed_text(self, text, task_type="RETRIEVAL_DOCUMENT"):

@@ -1,6 +1,7 @@
 from src.memory import build_retrieval_query, history_to_text
 from src.prompts import DEFAULT_MODE, MODES
 from src.retrieval import retrieve_relevant_chunks
+from src.timing import timed
 
 
 def build_rag_prompt(question, retrieved_chunks, mode=DEFAULT_MODE, history_text=""):
@@ -85,12 +86,13 @@ def generate_rag_response(
     if top_k is None:
         top_k = MODES.get(mode, MODES[DEFAULT_MODE])["top_k"]
 
-    retrieved_chunks = retrieve_relevant_chunks(
-        question=build_retrieval_query(question, history),
-        chunks=chunks,
-        embedding_generator=embedding_generator,
-        top_k=top_k,
-    )
+    with timed("retrieval (embed question + search)"):
+        retrieved_chunks = retrieve_relevant_chunks(
+            question=build_retrieval_query(question, history),
+            chunks=chunks,
+            embedding_generator=embedding_generator,
+            top_k=top_k,
+        )
 
     if not retrieved_chunks:
         return {
@@ -102,10 +104,11 @@ def generate_rag_response(
         question, retrieved_chunks, mode, history_to_text(history)
     )
 
-    response = gemini_client.models.generate_content(
-        model=model,
-        contents=prompt,
-    )
+    with timed("gemini answer"):
+        response = gemini_client.models.generate_content(
+            model=model,
+            contents=prompt,
+        )
 
     sources = [
         {

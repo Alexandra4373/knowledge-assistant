@@ -8,6 +8,7 @@ from src.embeddings import EmbeddingGenerator
 from src.knowledge_base import index_document
 from src.prompts import MODES
 from src.tasks import TASKS
+from src.voice import VoiceError, speakable_text, transcribe_audio
 
 shared_client = ChatBot().client
 generator = EmbeddingGenerator()
@@ -203,6 +204,49 @@ def respond(message, history, knowledge_base, mode):
         raise gr.Error(str(e))
 
 
+def transcribe(audio_path):
+    if not audio_path:
+        return gr.Textbox()
+    try:
+        return transcribe_audio(shared_client, audio_path)
+    except VoiceError as e:
+        gr.Warning(str(e))
+        return gr.Textbox()
+
+
+def chat_turn(message, history, knowledge_base, mode, last_answer):
+    message = (message or "").strip()
+    history = history or []
+    if not message:
+        return history, "", last_answer
+
+    answer = respond(message, history, knowledge_base, mode)
+    history = history + [
+        {"role": "user", "content": message},
+        {"role": "assistant", "content": answer},
+    ]
+    return history, "", speakable_text(answer)
+
+
+def make_chatbot():
+    try:
+        return gr.Chatbot(type="messages", height=480)
+    except TypeError:  # newer Gradio versions use this format by default
+        return gr.Chatbot(height=480)
+
+
+SPEAK_JS = """
+(text) => {
+  if (!text) return;
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  (text.match(/[^.!?\\n]+[.!?]*/g) || [text]).forEach((sentence) => {
+    if (sentence.trim()) synth.speak(new SpeechSynthesisUtterance(sentence.trim()));
+  });
+}
+"""
+STOP_JS = "() => { window.speechSynthesis.cancel(); }"
+
 # ---------- Interface ----------
 
 with gr.Blocks(title="Knowledge Assistant", theme=THEME, css=CSS) as demo:
@@ -279,4 +323,6 @@ with gr.Blocks(title="Knowledge Assistant", theme=THEME, css=CSS) as demo:
 
 
 if __name__ == "__main__":
-    demo.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
+    demo.launch()
+
+# server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860))

@@ -32,7 +32,10 @@ class ChatBot:
             if not API_KEY:
                 raise ValueError("GEMINI_API_KEY is missing. Check your .env file.")
 
-            client = genai.Client(api_key=API_KEY)
+            client = genai.Client(
+                api_key=API_KEY,
+                http_options=types.HttpOptions(timeout=60000),
+            )
 
         self.client = client
         self.history = []
